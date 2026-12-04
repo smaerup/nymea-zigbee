@@ -79,10 +79,45 @@ SimulatedStack::SimulatedStack(SimulatedNcp *ncp, QObject *parent) :
         return writer.payload();
     });
 
-    m_ncp->setCommandHandler(Silabs::EzspFrameIdGetConfigurationValue, [this](const QByteArray &){
+    m_ncp->setCommandHandler(Silabs::EzspFrameIdGetConfigurationValue, [this](const QByteArray &parameters){
         Ezsp::PayloadWriter writer(version());
         writer.writeBytes(status(Silabs::SlStatusOk, 0));
-        writer.writeUInt16(1);
+        if (static_cast<quint8>(parameters.at(0)) == Silabs::EzspConfigIdRouteTableSize) {
+            writer.writeUInt16(4);
+        } else {
+            writer.writeUInt16(1);
+        }
+        return writer.payload();
+    });
+
+    m_ncp->setCommandHandler(Silabs::EzspFrameIdNeighborCount, [this](const QByteArray &){
+        return QByteArray(1, static_cast<char>(neighbors.count()));
+    });
+
+    m_ncp->setCommandHandler(Silabs::EzspFrameIdGetNeighbor, [this](const QByteArray &parameters){
+        int index = static_cast<quint8>(parameters.at(0));
+        Ezsp::PayloadWriter writer(version());
+        if (index >= neighbors.count()) {
+            writer.writeBytes(status(Silabs::SlStatusInvalidIndex, 0x0B));
+            writer.writeUInt16(0xFFFF).writeUInt8(0).writeUInt8(0).writeUInt8(0).writeUInt8(0).writeUInt64(0);
+            return writer.payload();
+        }
+        Neighbor neighbor = neighbors.at(index);
+        writer.writeBytes(status(Silabs::SlStatusOk, 0));
+        writer.writeUInt16(neighbor.shortAddress).writeUInt8(neighbor.lqi).writeUInt8(1).writeUInt8(1).writeUInt8(3).writeUInt64(neighbor.ieeeAddress);
+        return writer.payload();
+    });
+
+    m_ncp->setCommandHandler(Silabs::EzspFrameIdGetRouteTableEntry, [this](const QByteArray &parameters){
+        int index = static_cast<quint8>(parameters.at(0));
+        Ezsp::PayloadWriter writer(version());
+        writer.writeBytes(status(Silabs::SlStatusOk, 0));
+        if (index >= routes.count()) {
+            // Unused entry
+            writer.writeUInt16(0xFFFF).writeUInt16(0xFFFF).writeUInt8(3).writeUInt8(0).writeUInt8(0).writeUInt8(0);
+        } else {
+            writer.writeUInt16(routes.at(index).first).writeUInt16(routes.at(index).second).writeUInt8(0).writeUInt8(1).writeUInt8(0).writeUInt8(0);
+        }
         return writer.payload();
     });
 

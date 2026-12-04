@@ -65,6 +65,12 @@ public:
     int leaveCount = 0;
     int factoryResets = 0;
 
+    // Neighbor table: short address, LQI, IEEE address
+    struct Neighbor { quint16 shortAddress; quint8 lqi; quint64 ieeeAddress; };
+    QList<Neighbor> neighbors;
+    // Route table: destination, next hop
+    QList<QPair<quint16, quint16>> routes;
+
     // Simulate radio traffic
     void deliverIncomingMessage(const Ezsp::IncomingMessage &message);
     void deviceLeft(quint64 eui64, quint16 nodeId);

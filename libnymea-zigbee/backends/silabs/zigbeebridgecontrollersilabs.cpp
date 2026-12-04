@@ -431,6 +431,95 @@ ZigbeeInterfaceSilabsReply *ZigbeeBridgeControllerSilabs::readNetworkKeyInfo()
     return composite;
 }
 
+ZigbeeInterfaceSilabsReply *ZigbeeBridgeControllerSilabs::readNeighborTable()
+{
+    ZigbeeInterfaceSilabsReply *composite = createCompositeReply(Silabs::EzspFrameIdGetNeighbor, 30000);
+    sendStep(composite, Silabs::EzspFrameIdNeighborCount, QByteArray(), [=](Ezsp::PayloadReader &reader){
+        quint8 count = reader.readUInt8();
+        readNeighborEntry(composite, 0, count, QList<NeighborEntry>());
+    });
+    return composite;
+}
+
+ZigbeeInterfaceSilabsReply *ZigbeeBridgeControllerSilabs::readRouteTable()
+{
+    ZigbeeInterfaceSilabsReply *composite = createCompositeReply(Silabs::EzspFrameIdGetRouteTableEntry, 60000);
+    QByteArray payload(1, static_cast<char>(Silabs::EzspConfigIdRouteTableSize));
+    sendStep(composite, Silabs::EzspFrameIdGetConfigurationValue, payload, [=](Ezsp::PayloadReader &reader){
+        quint32 status = reader.readStatus();
+        quint16 size = reader.readUInt16();
+        if (status != Silabs::SlStatusOk || !reader.ok()) {
+            finishComposite(composite, Silabs::EzspStatusSuccess, reader.ok() ? status : static_cast<quint32>(Silabs::SlStatusFail));
+            return;
+        }
+        readRouteEntry(composite, 0, static_cast<quint8>(qMin<quint16>(size, 255)), QList<RouteEntry>());
+    });
+    return composite;
+}
+
+QList<ZigbeeBridgeControllerSilabs::NeighborEntry> ZigbeeBridgeControllerSilabs::neighborTable() const
+{
+    return m_neighborTable;
+}
+
+QList<ZigbeeBridgeControllerSilabs::RouteEntry> ZigbeeBridgeControllerSilabs::routeTable() const
+{
+    return m_routeTable;
+}
+
+void ZigbeeBridgeControllerSilabs::readNeighborEntry(ZigbeeInterfaceSilabsReply *composite, quint8 index, quint8 count, QList<NeighborEntry> entries)
+{
+    if (index >= count) {
+        m_neighborTable = entries;
+        finishComposite(composite, Silabs::EzspStatusSuccess);
+        return;
+    }
+
+    QByteArray payload(1, static_cast<char>(index));
+    sendStep(composite, Silabs::EzspFrameIdGetNeighbor, payload, [=](Ezsp::PayloadReader &reader){
+        QList<NeighborEntry> updated = entries;
+        quint32 status = reader.readStatus();
+        NeighborEntry entry;
+        entry.shortAddress = reader.readUInt16();
+        entry.averageLqi = reader.readUInt8();
+        entry.inCost = reader.readUInt8();
+        entry.outCost = reader.readUInt8();
+        entry.age = reader.readUInt8();
+        entry.ieeeAddress = ZigbeeAddress(reader.readUInt64());
+        if (status == Silabs::SlStatusOk && reader.ok() && entry.shortAddress != 0xFFFF)
+            updated.append(entry);
+
+        readNeighborEntry(composite, index + 1, count, updated);
+    });
+}
+
+void ZigbeeBridgeControllerSilabs::readRouteEntry(ZigbeeInterfaceSilabsReply *composite, quint8 index, quint8 count, QList<RouteEntry> entries)
+{
+    if (index >= count) {
+        m_routeTable = entries;
+        finishComposite(composite, Silabs::EzspStatusSuccess);
+        return;
+    }
+
+    QByteArray payload(1, static_cast<char>(index));
+    sendStep(composite, Silabs::EzspFrameIdGetRouteTableEntry, payload, [=](Ezsp::PayloadReader &reader){
+        QList<RouteEntry> updated = entries;
+        quint32 status = reader.readStatus();
+        RouteEntry entry;
+        entry.destination = reader.readUInt16();
+        entry.nextHop = reader.readUInt16();
+        entry.status = reader.readUInt8();
+        entry.age = reader.readUInt8();
+        entry.concentratorType = reader.readUInt8();
+        entry.routeRecordState = reader.readUInt8();
+        // Status 3 is EMBER_ROUTE_UNUSED
+        if (status == Silabs::SlStatusOk && reader.ok() && entry.destination != 0xFFFF && entry.status != 3)
+            updated.append(entry);
+
+        readRouteEntry(composite, index + 1, count, updated);
+    });
+}
+
 ZigbeeInterfaceSilabsReply *ZigbeeBridgeControllerSilabs::requestSendRequest(const ZigbeeNetworkRequest &request)
 {
     ZigbeeInterfaceSilabsReply *composite = createCompositeReply(Silabs::EzspFrameIdSendUnicast, 15000);

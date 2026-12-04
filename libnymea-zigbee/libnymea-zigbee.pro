@@ -44,6 +44,7 @@ SOURCES += \
     backends/silabs/interface/zigbeeinterfacesilabs.cpp \
     backends/silabs/interface/zigbeeinterfacesilabsreply.cpp \
     backends/silabs/zigbeebridgecontrollersilabs.cpp \
+    backends/silabs/zigbeenetworksilabs.cpp \
     zcl/closures/zigbeeclusterdoorlock.cpp \
     zcl/closures/zigbeeclusterwindowcovering.cpp \
     zcl/general/zigbeeclusteranaloginput.cpp \
@@ -141,6 +142,7 @@ HEADERS += \
     backends/silabs/interface/zigbeeinterfacesilabs.h \
     backends/silabs/interface/zigbeeinterfacesilabsreply.h \
     backends/silabs/zigbeebridgecontrollersilabs.h \
+    backends/silabs/zigbeenetworksilabs.h \
     zcl/closures/zigbeeclusterdoorlock.h \
     zcl/closures/zigbeeclusterwindowcovering.h \
     zcl/general/zigbeeclusteranaloginput.h \

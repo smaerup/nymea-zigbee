@@ -97,6 +97,24 @@ public:
         QList<quint16> outputClusters;
     };
 
+    struct NeighborEntry {
+        quint16 shortAddress = 0xFFFF;
+        quint8 averageLqi = 0;
+        quint8 inCost = 0;
+        quint8 outCost = 0;
+        quint8 age = 0;
+        ZigbeeAddress ieeeAddress;
+    };
+
+    struct RouteEntry {
+        quint16 destination = 0xFFFF;
+        quint16 nextHop = 0xFFFF;
+        quint8 status = 0;
+        quint8 age = 0;
+        quint8 concentratorType = 0;
+        quint8 routeRecordState = 0;
+    };
+
     explicit ZigbeeBridgeControllerSilabs(QObject *parent = nullptr);
     ~ZigbeeBridgeControllerSilabs() override;
 
@@ -131,6 +149,12 @@ public:
     ZigbeeInterfaceSilabsReply *setRadioPower(qint8 power);
     // Reads the current network key sequence number and outgoing frame counter
     ZigbeeInterfaceSilabsReply *readNetworkKeyInfo();
+    // Read the neighbor and route tables of the NCP. The result is available with
+    // neighborTable() and routeTable() once the reply finished.
+    ZigbeeInterfaceSilabsReply *readNeighborTable();
+    ZigbeeInterfaceSilabsReply *readRouteTable();
+    QList<NeighborEntry> neighborTable() const;
+    QList<RouteEntry> routeTable() const;
 
     // Send an APSDE-DATA.request. The reply finishes once the NCP accepted the frame, the
     // delivery result is emitted afterwards with apsDataConfirmReceived().
@@ -180,6 +204,8 @@ private:
     QList<StackStatusWaiter*> m_stackStatusWaiters;
     QTimer m_permitJoinTimer;
     quint8 m_multicastTableIndex = 0;
+    QList<NeighborEntry> m_neighborTable;
+    QList<RouteEntry> m_routeTable;
 
     // Energy scan results while forming a network
     QHash<quint8, qint8> m_energyScanResults;
@@ -209,6 +235,10 @@ private:
     void leaveNetworkIfJoined(ZigbeeInterfaceSilabsReply *composite, std::function<void()> done);
     void selectChannel(ZigbeeInterfaceSilabsReply *composite, const SilabsCommissionParameters &parameters, std::function<void(quint8 channel)> done);
     void formNetwork(ZigbeeInterfaceSilabsReply *composite, const SilabsCommissionParameters &parameters, quint8 channel);
+
+    // Table helpers
+    void readNeighborEntry(ZigbeeInterfaceSilabsReply *composite, quint8 index, quint8 count, QList<NeighborEntry> entries);
+    void readRouteEntry(ZigbeeInterfaceSilabsReply *composite, quint8 index, quint8 count, QList<RouteEntry> entries);
 
     // Callbacks
     void handleIncomingMessage(const QByteArray &payload);

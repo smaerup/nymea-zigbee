@@ -24,6 +24,7 @@ SOURCES += \
     simulatedncp.cpp \
     simulatedstack.cpp \
     testsilabscontroller.cpp \
+    testsilabsnetwork.cpp \
     testsilabs.cpp \
     main.cpp
 

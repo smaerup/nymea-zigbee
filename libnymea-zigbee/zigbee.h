@@ -40,12 +40,14 @@ class Zigbee
     Q_GADGET
 
 public:
+    // Note: the values are stored in configurations, keep them stable
     enum ZigbeeBackendType {
-        ZigbeeBackendTypeDeconz,
-        ZigbeeBackendTypeNxp,
+        ZigbeeBackendTypeDeconz = 0,
+        ZigbeeBackendTypeNxp = 1,
 #ifndef ZIGBEE_DISABLE_TI
-        ZigbeeBackendTypeTi
+        ZigbeeBackendTypeTi = 2,
 #endif
+        ZigbeeBackendTypeSilabs = 3
     };
     Q_ENUM(ZigbeeBackendType)
 
