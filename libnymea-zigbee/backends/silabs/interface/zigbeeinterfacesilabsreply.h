@@ -37,6 +37,7 @@ class ZigbeeInterfaceSilabsReply : public QObject
     Q_OBJECT
 
     friend class ZigbeeInterfaceSilabs;
+    friend class ZigbeeBridgeControllerSilabs;
 
 public:
     explicit ZigbeeInterfaceSilabsReply(Silabs::EzspFrameId frameId, const QByteArray &requestPayload = QByteArray(), QObject *parent = nullptr, int timeout = 5000);
@@ -51,6 +52,13 @@ public:
     // EmberStatus (EZSP < 14) or a 32 bit sl_status_t (EZSP >= 14).
     Silabs::EzspStatus status() const;
     QByteArray responsePayload() const;
+
+    // For replies of high level controller operations: the resulting sl_status_t of the
+    // operation (EmberStatus values are normalized). 0 (SL_STATUS_OK) means success.
+    quint32 commandStatus() const;
+
+    // True if the frame has been answered and the command status indicates success
+    bool succeeded() const;
 
     bool timedOut() const;
     bool aborted() const;
@@ -74,10 +82,12 @@ private:
     quint8 m_sequenceNumber = 0;
 
     Silabs::EzspStatus m_status = Silabs::EzspStatusErrorNoResponse;
+    quint32 m_commandStatus = 0;
     QByteArray m_responsePayload;
 
     void startTimer();
     void finish(Silabs::EzspStatus status, const QByteArray &responsePayload = QByteArray());
+    void finishWithCommandStatus(Silabs::EzspStatus status, quint32 commandStatus);
 };
 
 #endif // ZIGBEEINTERFACESILABSREPLY_H

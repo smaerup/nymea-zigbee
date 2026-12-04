@@ -732,6 +732,10 @@ void TestSilabs::interfaceNotAvailable()
     QCOMPARE(result.status, Silabs::EzspStatusNotConnected);
 }
 
-QTEST_GUILESS_MAIN(TestSilabs)
+int runTestSilabs(int argc, char **argv)
+{
+    TestSilabs test;
+    return QTest::qExec(&test, argc, argv);
+}
 
 #include "testsilabs.moc"

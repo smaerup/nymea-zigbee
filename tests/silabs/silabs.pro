@@ -6,7 +6,6 @@ CONFIG += testcase console
 CONFIG -= app_bundle
 
 QT += testlib serialport
-QT -= gui
 
 greaterThan(QT_MAJOR_VERSION, 5) {
     CONFIG *= c++17
@@ -23,7 +22,11 @@ QMAKE_RPATHDIR += $$buildDir/libnymea-zigbee
 
 SOURCES += \
     simulatedncp.cpp \
-    testsilabs.cpp
+    simulatedstack.cpp \
+    testsilabscontroller.cpp \
+    testsilabs.cpp \
+    main.cpp
 
 HEADERS += \
-    simulatedncp.h
+    simulatedncp.h \
+    simulatedstack.h

@@ -38,10 +38,12 @@ SOURCES += \
     backends/nxp/zigbeenetworknxp.cpp \
     backends/silabs/interface/ashframe.cpp \
     backends/silabs/interface/ashprotocol.cpp \
+    backends/silabs/interface/ezspcodec.cpp \
     backends/silabs/interface/ezspframe.cpp \
     backends/silabs/interface/silabs.cpp \
     backends/silabs/interface/zigbeeinterfacesilabs.cpp \
     backends/silabs/interface/zigbeeinterfacesilabsreply.cpp \
+    backends/silabs/zigbeebridgecontrollersilabs.cpp \
     zcl/closures/zigbeeclusterdoorlock.cpp \
     zcl/closures/zigbeeclusterwindowcovering.cpp \
     zcl/general/zigbeeclusteranaloginput.cpp \
@@ -133,10 +135,12 @@ HEADERS += \
     backends/nxp/zigbeenetworknxp.h \
     backends/silabs/interface/ashframe.h \
     backends/silabs/interface/ashprotocol.h \
+    backends/silabs/interface/ezspcodec.h \
     backends/silabs/interface/ezspframe.h \
     backends/silabs/interface/silabs.h \
     backends/silabs/interface/zigbeeinterfacesilabs.h \
     backends/silabs/interface/zigbeeinterfacesilabsreply.h \
+    backends/silabs/zigbeebridgecontrollersilabs.h \
     zcl/closures/zigbeeclusterdoorlock.h \
     zcl/closures/zigbeeclusterwindowcovering.h \
     zcl/general/zigbeeclusteranaloginput.h \

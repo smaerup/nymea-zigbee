@@ -65,6 +65,16 @@ QByteArray ZigbeeInterfaceSilabsReply::responsePayload() const
     return m_responsePayload;
 }
 
+quint32 ZigbeeInterfaceSilabsReply::commandStatus() const
+{
+    return m_commandStatus;
+}
+
+bool ZigbeeInterfaceSilabsReply::succeeded() const
+{
+    return m_status == Silabs::EzspStatusSuccess && m_commandStatus == 0;
+}
+
 bool ZigbeeInterfaceSilabsReply::timedOut() const
 {
     return m_timedOut;
@@ -109,4 +119,13 @@ void ZigbeeInterfaceSilabsReply::finish(Silabs::EzspStatus status, const QByteAr
     m_status = status;
     m_responsePayload = responsePayload;
     emit finished();
+}
+
+void ZigbeeInterfaceSilabsReply::finishWithCommandStatus(Silabs::EzspStatus status, quint32 commandStatus)
+{
+    if (m_finished)
+        return;
+
+    m_commandStatus = commandStatus;
+    finish(status, m_responsePayload);
 }
