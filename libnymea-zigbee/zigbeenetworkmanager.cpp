@@ -30,6 +30,7 @@
 
 #include "backends/nxp/zigbeenetworknxp.h"
 #include "backends/deconz/zigbeenetworkdeconz.h"
+#include "backends/silabs/zigbeenetworksilabs.h"
 #ifndef ZIGBEE_DISABLE_TI
 #include "backends/ti/zigbeenetworkti.h"
 #endif
@@ -38,7 +39,7 @@
 
 QStringList ZigbeeNetworkManager::availableZigbeeBackendTypes()
 {
-    return {"deCONZ", "NXP"};
+    return {"deCONZ", "NXP", "Silabs"};
 }
 
 ZigbeeNetwork *ZigbeeNetworkManager::createZigbeeNetwork(const QUuid &networkUuid, Zigbee::ZigbeeBackendType backend, QObject *parent)
@@ -51,6 +52,8 @@ ZigbeeNetwork *ZigbeeNetworkManager::createZigbeeNetwork(const QUuid &networkUui
         return qobject_cast<ZigbeeNetwork *>(new ZigbeeNetworkNxp(networkUuid, parent));
     case Zigbee::ZigbeeBackendTypeDeconz:
         return qobject_cast<ZigbeeNetwork *>(new ZigbeeNetworkDeconz(networkUuid, parent));
+    case Zigbee::ZigbeeBackendTypeSilabs:
+        return qobject_cast<ZigbeeNetwork *>(new ZigbeeNetworkSilabs(networkUuid, parent));
 #ifndef ZIGBEE_DISABLE_TI
     case Zigbee::ZigbeeBackendTypeTi:
         return qobject_cast<ZigbeeNetwork *>(new ZigbeeNetworkTi(networkUuid, parent));

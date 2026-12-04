@@ -248,6 +248,21 @@ void ZigbeeUartAdapterMonitor::addAdapterInternally(const QString &serialPort)
         }
 #endif
 
+        // Silicon Labs EFR32 based adapters running the EmberZNet NCP firmware.
+        // Checked after the TI models, since the Sonoff Dongle Plus V2 (ZBDongle-E) shares its description prefix.
+        QString description = serialPortInfo.description().toLower();
+        QString manufacturer = serialPortInfo.manufacturer().toLower();
+        if (description.contains("zbc-m2") || manufacturer.contains("n-fuse")) {
+            // ZBC-M2 (EFR32MG26), USB virtual COM port
+            adapter.setHardwareRecognized(true);
+            adapter.setBackendType(Zigbee::ZigbeeBackendTypeSilabs);
+            adapter.setBaudRate(460800);
+        } else if (QRegularExpression(".*(skyconnect|connect zbt-1|zbdongle-e|dongle plus v2|dongle-e).*").match(description).hasMatch()) {
+            adapter.setHardwareRecognized(true);
+            adapter.setBackendType(Zigbee::ZigbeeBackendTypeSilabs);
+            adapter.setBaudRate(115200);
+        }
+
         qCDebug(dcZigbeeAdapterMonitor()) << "Added" << adapter;
         m_availableAdapters.insert(adapter.serialPort(), adapter);
         emit adapterAdded(adapter);

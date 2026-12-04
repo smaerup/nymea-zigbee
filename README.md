@@ -8,7 +8,7 @@ extensions.
 
 ## Highlights
 
-* Modular backend architecture with native implementations for TI, NXP and deCONZ adapters.
+* Modular backend architecture with native implementations for TI, NXP, deCONZ and Silicon Labs (EmberZNet EZSP) adapters.
 * Full ZigBee Cluster Library implementation with HVAC, lighting, smart energy and security clusters.
 * QML/Qt-friendly C++ API, including a pkg-config file for downstream projects.
 * Optional QCA2 integration for TI adapters (enabled automatically when the dependency is available).
@@ -61,6 +61,49 @@ It is recommended to update to the latest firmware.
 * ConBee II
 * RaspBee II
 
+
+## Silicon Labs EmberZNet (EZSP)
+
+Adapters based on Silicon Labs EFR32 chips running the EmberZNet Zigbee NCP firmware
+(EZSP over the ASH UART protocol, EZSP protocol versions 8 to 18) are supported. The
+backend type is `ZigbeeBackendTypeSilabs`.
+
+| Adapter | Baud rate |
+|---|---|
+| ZBC-M2 (EFR32MG26), with the `zigbee_ncp_uart_hw.gbl` firmware | 460800 |
+| Home Assistant SkyConnect / Connect ZBT-1 | 115200 |
+| Sonoff Zigbee 3.0 USB Dongle Plus V2 (ZBDongle-E) | 115200 |
+
+The ZBC-M2 ships with a Thread RCP firmware by default, the Zigbee NCP firmware has to be
+flashed first (see below). The adapter detection uses the USB description and manufacturer
+strings. Other EmberZNet NCPs work as well when the backend type is selected manually.
+
+The outgoing network frame counter is stored next to the network database
+(`zigbee-network-<uuid>-silabs.conf`). If the NCP loses its network, for example after a
+firmware update erased its NVM, the network is formed again with the stored PAN ID,
+channel and network key, continuing with the stored frame counter plus a safety margin,
+so that the paired devices keep working.
+
+### Firmware updates
+
+GBL firmware images can be flashed with the Gecko standalone UART bootloader (XMODEM). The
+update is configured with `zigbee-update-provider-silabs.conf` in the settings directory:
+
+```ini
+[UpdateProvider]
+firmwareFile=/usr/share/nymea-zigbee/firmware/zigbee_ncp_uart_hw.gbl
+# EmberZNet version of the image, compared with the version reported by the NCP
+firmwareVersion=7.4.4.0
+# Optional, the baud rate of the bootloader (default 115200)
+bootloaderBaudrate=115200
+# Optional, set to false to flash the image on the next start, for adapters waiting in the bootloader
+initiallyFlashed=true
+```
+
+If the running firmware differs from `firmwareVersion`, the NCP is restarted into the
+bootloader and the image is flashed before the network starts. Adapters which run a
+different firmware (e.g. the Thread RCP firmware of the ZBC-M2) must be put into the
+bootloader by other means before setting `initiallyFlashed=false`.
 
 ## Hidden base groups
 
