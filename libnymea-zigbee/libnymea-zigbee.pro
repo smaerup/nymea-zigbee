@@ -40,6 +40,8 @@ SOURCES += \
     backends/silabs/interface/ashprotocol.cpp \
     backends/silabs/interface/ezspcodec.cpp \
     backends/silabs/interface/ezspframe.cpp \
+    backends/silabs/interface/geckobootloader.cpp \
+    backends/silabs/firmwareupdatehandlersilabs.cpp \
     backends/silabs/interface/silabs.cpp \
     backends/silabs/interface/zigbeeinterfacesilabs.cpp \
     backends/silabs/interface/zigbeeinterfacesilabsreply.cpp \
@@ -138,6 +140,8 @@ HEADERS += \
     backends/silabs/interface/ashprotocol.h \
     backends/silabs/interface/ezspcodec.h \
     backends/silabs/interface/ezspframe.h \
+    backends/silabs/interface/geckobootloader.h \
+    backends/silabs/firmwareupdatehandlersilabs.h \
     backends/silabs/interface/silabs.h \
     backends/silabs/interface/zigbeeinterfacesilabs.h \
     backends/silabs/interface/zigbeeinterfacesilabsreply.h \

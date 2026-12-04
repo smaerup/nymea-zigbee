@@ -37,6 +37,9 @@
 
 #include "simulatedncp.h"
 #include "simulatedstack.h"
+#include "simulatedbootloader.h"
+
+#include <functional>
 
 class TestSilabsNetwork : public QObject
 {
@@ -52,17 +55,21 @@ private slots:
     void coordinatorTables();
     void permitJoin();
     void factoryReset();
+    void firmwareUpdate();
+    void initialFlash();
 
 private:
     struct Setup {
         QTemporaryDir directory;
         SimulatedNcp *ncp = nullptr;
         SimulatedStack *stack = nullptr;
+        SimulatedBootloader *bootloader = nullptr;
         ZigbeeNetworkSilabs *network = nullptr;
         QString port;
     };
 
-    bool startNetwork(Setup &setup, int version = 14);
+    bool startNetwork(Setup &setup, int version = 14, std::function<void(Setup &)> prepare = nullptr);
+    QByteArray writeUpdateProvider(Setup &setup, const QString &version, bool initiallyFlashed);
     void cleanupSetup(Setup &setup);
     ZigbeeNetworkReply::Error sendAndWait(ZigbeeNetworkSilabs *network, const ZigbeeNetworkRequest &request);
     ZigbeeNetworkRequest buildZclRequest(ZigbeeNetworkSilabs *network, quint16 destination);
@@ -73,7 +80,7 @@ void TestSilabsNetwork::initTestCase()
     QLoggingCategory::setFilterRules("*.debug=false\nZigbeeNetwork.debug=true");
 }
 
-bool TestSilabsNetwork::startNetwork(Setup &setup, int version)
+bool TestSilabsNetwork::startNetwork(Setup &setup, int version, std::function<void(Setup &)> prepare)
 {
     if (!setup.directory.isValid())
         return false;
@@ -81,9 +88,13 @@ bool TestSilabsNetwork::startNetwork(Setup &setup, int version)
     setup.ncp = new SimulatedNcp(this);
     setup.ncp->ezspVersion = static_cast<quint8>(version);
     setup.stack = new SimulatedStack(setup.ncp, this);
+    setup.bootloader = new SimulatedBootloader(setup.ncp, this);
     setup.port = setup.ncp->openPty();
     if (setup.port.isEmpty())
         return false;
+
+    if (prepare)
+        prepare(setup);
 
     setup.network = new ZigbeeNetworkSilabs(QUuid::createUuid(), this);
     setup.network->setSettingsDirectory(QDir(setup.directory.path()));
@@ -101,6 +112,8 @@ void TestSilabsNetwork::cleanupSetup(Setup &setup)
         delete setup.network;
         setup.network = nullptr;
     }
+    delete setup.bootloader;
+    setup.bootloader = nullptr;
     delete setup.stack;
     setup.stack = nullptr;
     delete setup.ncp;
@@ -330,6 +343,91 @@ void TestSilabsNetwork::factoryReset()
     // A fresh network is formed afterwards
     QTRY_VERIFY_WITH_TIMEOUT(network->state() == ZigbeeNetwork::StateRunning && network->panId() != oldPanId, 30000);
     QCOMPARE(network->macAddress(), ZigbeeAddress(setup.stack->eui64));
+
+    cleanupSetup(setup);
+}
+
+QByteArray TestSilabsNetwork::writeUpdateProvider(Setup &setup, const QString &version, bool initiallyFlashed)
+{
+    QByteArray image = QByteArray::fromHex("eb17a60300000000");
+    for (int i = 0; i < 1000; i++)
+        image.append(static_cast<char>(i & 0xFF));
+
+    QString imagePath = setup.directory.path() + "/zigbee_ncp_uart_hw.gbl";
+    QFile imageFile(imagePath);
+    if (!imageFile.open(QFile::WriteOnly))
+        return QByteArray();
+    imageFile.write(image);
+    imageFile.close();
+
+    QSettings configuration(setup.directory.path() + "/zigbee-update-provider-silabs.conf", QSettings::IniFormat);
+    configuration.beginGroup("UpdateProvider");
+    configuration.setValue("firmwareFile", imagePath);
+    configuration.setValue("firmwareVersion", version);
+    configuration.setValue("bootloaderBaudrate", 115200);
+    configuration.setValue("initiallyFlashed", initiallyFlashed);
+    configuration.endGroup();
+    configuration.sync();
+    return image;
+}
+
+void TestSilabsNetwork::firmwareUpdate()
+{
+    Setup setup;
+    QByteArray image = writeUpdateProvider(setup, "7.4.5.0", true);
+    QVERIFY(!image.isEmpty());
+
+    QList<ZigbeeNetwork::State> states;
+    QVERIFY(startNetwork(setup, 14, [this, &states](Setup &s){
+        SimulatedStack *stack = s.stack;
+        SimulatedBootloader *bootloader = s.bootloader;
+        // The NCP restarts into the bootloader after answering
+        connect(stack, &SimulatedStack::bootloaderLaunched, this, [bootloader](){
+            QTimer::singleShot(0, bootloader, &SimulatedBootloader::activate);
+        });
+        // The new firmware reports the new version
+        connect(bootloader, &SimulatedBootloader::runApplication, this, [stack](){
+            stack->firmwareVersion = {7, 4, 5, 0};
+        });
+        QTimer::singleShot(0, this, [this, &s, &states](){
+            connect(s.network, &ZigbeeNetwork::stateChanged, this, [&states](ZigbeeNetwork::State state){ states.append(state); });
+        });
+    }));
+
+    QCOMPARE(setup.stack->bootloaderLaunches, 1);
+    QCOMPARE(setup.bootloader->uploads, 1);
+    QCOMPARE(setup.bootloader->receivedImage.left(image.length()), image);
+    QVERIFY(setup.bootloader->applicationStarted);
+    QVERIFY(states.contains(ZigbeeNetwork::StateUpdating));
+    QVERIFY(setup.network->firmwareVersion().startsWith("7.4.5.0"));
+    QCOMPARE(setup.network->bridgeController()->updateAvailable(setup.network->firmwareVersion()), false);
+
+    // Up to date on the next start: no further update
+    setup.network->stopNetwork();
+    setup.network->startNetwork();
+    QTRY_COMPARE_WITH_TIMEOUT(setup.network->state(), ZigbeeNetwork::StateRunning, 20000);
+    QCOMPARE(setup.stack->bootloaderLaunches, 1);
+
+    cleanupSetup(setup);
+}
+
+void TestSilabsNetwork::initialFlash()
+{
+    Setup setup;
+    QByteArray image = writeUpdateProvider(setup, "7.4.4.0", false);
+    QVERIFY(!image.isEmpty());
+
+    // The adapter is waiting in the bootloader, e.g. it does not run an EmberZNet firmware yet
+    QVERIFY(startNetwork(setup, 14, [](Setup &s){
+        s.bootloader->activate();
+    }));
+
+    QCOMPARE(setup.stack->bootloaderLaunches, 0);
+    QCOMPARE(setup.bootloader->uploads, 1);
+    QVERIFY(setup.bootloader->applicationStarted);
+    QVERIFY(setup.network->bridgeController()->initiallyFlashed());
+    QSettings configuration(setup.directory.path() + "/zigbee-update-provider-silabs.conf", QSettings::IniFormat);
+    QCOMPARE(configuration.value("UpdateProvider/initiallyFlashed").toBool(), true);
 
     cleanupSetup(setup);
 }

@@ -43,6 +43,8 @@
 #include "interface/ezspcodec.h"
 #include "interface/zigbeeinterfacesilabs.h"
 #include "interface/zigbeeinterfacesilabsreply.h"
+#include "interface/geckobootloader.h"
+#include "firmwareupdatehandlersilabs.h"
 
 typedef struct SilabsNetworkConfiguration {
     ZigbeeAddress ieeeAddress;
@@ -163,11 +165,26 @@ public:
     // Default endpoints registered by nymea, equal to the other backends
     static QList<Endpoint> defaultEndpoints();
 
+    // Serial port used by enable() and to re-enable the controller after a firmware update
+    void setSerialPortConfiguration(const QString &serialPort, qint32 baudrate, bool hardwareFlowControl);
+
+    // Firmware update with the Gecko bootloader, configured with zigbee-update-provider-silabs.conf
+    bool updateAvailable(const QString &currentVersion) override;
+    QString updateFirmwareVersion() const override;
+    // Restart a running NCP into the bootloader and flash the configured image
+    void startFirmwareUpdate() override;
+    // Flash the configured image on a device which is already waiting in the bootloader
+    void startFactoryResetUpdate() override;
+
 public slots:
     bool enable(const QString &serialPort, qint32 baudrate, bool hardwareFlowControl = true);
     void disable();
 
+protected:
+    void initializeUpdateProvider() override;
+
 signals:
+    void firmwareUpdateProgressChanged(int percent);
     void controllerStateChanged(ZigbeeBridgeControllerSilabs::ControllerState state);
     void permitJoinStateChanged(quint8 duration);
     void deviceJoined(quint16 shortAddress, const ZigbeeAddress &ieeeAddress);
@@ -205,6 +222,17 @@ private:
     QTimer m_permitJoinTimer;
     quint8 m_multicastTableIndex = 0;
     QList<NeighborEntry> m_neighborTable;
+    QString m_serialPort;
+    qint32 m_baudrate = 115200;
+    bool m_hardwareFlowControl = false;
+    FirmwareUpdateHandlerSilabs *m_firmwareUpdateHandler = nullptr;
+    GeckoBootloader *m_bootloader = nullptr;
+    bool m_initialFlash = false;
+    // Avoid flashing in a loop if the new firmware reports another version than configured
+    QString m_flashedFirmwareVersion;
+
+    void runBootloader();
+    void finishFirmwareUpdate(bool success, const QString &errorString);
     QList<RouteEntry> m_routeTable;
 
     // Energy scan results while forming a network

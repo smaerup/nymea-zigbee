@@ -149,6 +149,11 @@ quint8 SimulatedNcp::nextFrameNumber() const
 
 void SimulatedNcp::processReceivedData(const QByteArray &data)
 {
+    if (rawReceiver) {
+        rawReceiver(data);
+        return;
+    }
+
     for (int i = 0; i < data.length(); i++) {
         quint8 byte = static_cast<quint8>(data.at(i));
         if (byte == Ash::Cancel) {

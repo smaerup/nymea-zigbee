@@ -596,7 +596,166 @@ void ZigbeeBridgeControllerSilabs::sendResolvedRequest(ZigbeeInterfaceSilabsRepl
 
 bool ZigbeeBridgeControllerSilabs::enable(const QString &serialPort, qint32 baudrate, bool hardwareFlowControl)
 {
+    setSerialPortConfiguration(serialPort, baudrate, hardwareFlowControl);
+    if (m_updateRunning) {
+        qCWarning(dcZigbeeController()) << "Cannot enable the controller while a firmware update is running";
+        return false;
+    }
     return m_interface->enable(serialPort, baudrate, hardwareFlowControl);
+}
+
+void ZigbeeBridgeControllerSilabs::setSerialPortConfiguration(const QString &serialPort, qint32 baudrate, bool hardwareFlowControl)
+{
+    m_serialPort = serialPort;
+    m_baudrate = baudrate;
+    m_hardwareFlowControl = hardwareFlowControl;
+}
+
+bool ZigbeeBridgeControllerSilabs::updateAvailable(const QString &currentVersion)
+{
+    if (!m_firmwareUpdateHandler)
+        return false;
+
+    if (!m_flashedFirmwareVersion.isEmpty() && m_flashedFirmwareVersion == m_firmwareUpdateHandler->availableFirmwareVersion()) {
+        // Already flashed in this session, the image reports a different version than configured
+        return false;
+    }
+
+    return m_firmwareUpdateHandler->updateAvailable(currentVersion);
+}
+
+QString ZigbeeBridgeControllerSilabs::updateFirmwareVersion() const
+{
+    if (!m_firmwareUpdateHandler)
+        return QString();
+
+    return m_firmwareUpdateHandler->availableFirmwareVersion();
+}
+
+void ZigbeeBridgeControllerSilabs::startFirmwareUpdate()
+{
+    if (!m_firmwareUpdateHandler || m_updateRunning)
+        return;
+
+    qCDebug(dcZigbeeController()) << "Starting firmware update to" << m_firmwareUpdateHandler->availableFirmwareVersion();
+    m_initialFlash = false;
+    m_updateRunning = true;
+    emit updateRunningChanged(m_updateRunning);
+
+    if (!m_interface->available()) {
+        qCDebug(dcZigbeeController()) << "The NCP is not reachable, assuming it is waiting in the bootloader";
+        m_interface->disable();
+        runBootloader();
+        return;
+    }
+
+    // Restart the NCP into the standalone bootloader. The status stays an EmberStatus on all versions.
+    qCDebug(dcZigbeeController()) << "Launching the standalone bootloader on the NCP";
+    QByteArray payload(1, static_cast<char>(0x01)); // STANDALONE_BOOTLOADER_NORMAL_MODE
+    ZigbeeInterfaceSilabsReply *reply = m_interface->sendCommand(Silabs::EzspFrameIdLaunchStandaloneBootloader, payload, 3000);
+    connect(reply, &ZigbeeInterfaceSilabsReply::finished, this, [this, reply](){
+        if (reply->succeeded() && !reply->responsePayload().isEmpty() && reply->responsePayload().at(0) != 0) {
+            qCWarning(dcZigbeeController()) << "The NCP refused to launch the bootloader, status" << static_cast<quint8>(reply->responsePayload().at(0));
+        }
+        setState(ControllerStateDown);
+        m_interface->disable();
+        // Give the NCP time to restart into the bootloader
+        QTimer::singleShot(2000, this, &ZigbeeBridgeControllerSilabs::runBootloader);
+    });
+}
+
+void ZigbeeBridgeControllerSilabs::startFactoryResetUpdate()
+{
+    if (!m_firmwareUpdateHandler || m_updateRunning)
+        return;
+
+    qCDebug(dcZigbeeController()) << "Starting initial firmware flash with" << m_firmwareUpdateHandler->availableFirmwareVersion();
+    m_initialFlash = true;
+    m_updateRunning = true;
+    emit updateRunningChanged(m_updateRunning);
+    setState(ControllerStateDown);
+    m_interface->disable();
+    runBootloader();
+}
+
+void ZigbeeBridgeControllerSilabs::initializeUpdateProvider()
+{
+    if (m_firmwareUpdateHandler) {
+        m_firmwareUpdateHandler->deleteLater();
+        m_firmwareUpdateHandler = nullptr;
+    }
+
+    QFileInfo configurationFileInfo(m_settingsDirectory.absolutePath() + QDir::separator() + "zigbee-update-provider-silabs.conf");
+    if (!configurationFileInfo.exists()) {
+        qCDebug(dcZigbeeController()) << "No firmware update provider configured for this controller.";
+        if (m_canUpdate) {
+            m_canUpdate = false;
+            emit canUpdateChanged(m_canUpdate);
+        }
+        return;
+    }
+
+    m_firmwareUpdateHandler = new FirmwareUpdateHandlerSilabs(configurationFileInfo, this);
+    if (!m_firmwareUpdateHandler->isValid()) {
+        qCWarning(dcZigbeeController()) << "The firmware update provider is not valid. The firmware update is not available for this controller.";
+        m_firmwareUpdateHandler->deleteLater();
+        m_firmwareUpdateHandler = nullptr;
+        return;
+    }
+
+    m_initiallyFlashed = m_firmwareUpdateHandler->initiallyFlashed();
+    if (!m_bootloader) {
+        m_bootloader = new GeckoBootloader(this);
+        connect(m_bootloader, &GeckoBootloader::progressChanged, this, &ZigbeeBridgeControllerSilabs::firmwareUpdateProgressChanged);
+        connect(m_bootloader, &GeckoBootloader::finished, this, &ZigbeeBridgeControllerSilabs::finishFirmwareUpdate);
+    }
+
+    m_canUpdate = true;
+    emit canUpdateChanged(m_canUpdate);
+}
+
+void ZigbeeBridgeControllerSilabs::runBootloader()
+{
+    if (!m_firmwareUpdateHandler) {
+        finishFirmwareUpdate(false, "No firmware update provider");
+        return;
+    }
+
+    QByteArray firmware = m_firmwareUpdateHandler->readFirmware();
+    if (!m_bootloader->flash(m_serialPort, m_firmwareUpdateHandler->bootloaderBaudrate(), firmware)) {
+        finishFirmwareUpdate(false, "Could not start the firmware upload");
+    }
+}
+
+void ZigbeeBridgeControllerSilabs::finishFirmwareUpdate(bool success, const QString &errorString)
+{
+    if (success) {
+        qCDebug(dcZigbeeController()) << "Firmware update finished successfully";
+        m_flashedFirmwareVersion = m_firmwareUpdateHandler ? m_firmwareUpdateHandler->availableFirmwareVersion() : QString();
+        if (m_initialFlash && m_firmwareUpdateHandler) {
+            m_firmwareUpdateHandler->setInitiallyFlashed(true);
+            m_initiallyFlashed = true;
+        }
+    } else {
+        qCWarning(dcZigbeeController()) << "Firmware update failed:" << errorString;
+        // Don't retry the initial flash on every start
+        if (m_initialFlash && m_firmwareUpdateHandler) {
+            m_firmwareUpdateHandler->setInitiallyFlashed(true);
+            m_initiallyFlashed = true;
+        }
+        m_flashedFirmwareVersion = m_firmwareUpdateHandler ? m_firmwareUpdateHandler->availableFirmwareVersion() : QString();
+    }
+
+    m_initialFlash = false;
+    m_updateRunning = false;
+    emit updateRunningChanged(m_updateRunning);
+
+    // Reconnect to the (new) application firmware once it booted
+    QTimer::singleShot(2000, this, [this](){
+        if (!m_updateRunning && !m_serialPort.isEmpty()) {
+            m_interface->enable(m_serialPort, m_baudrate, m_hardwareFlowControl);
+        }
+    });
 }
 
 void ZigbeeBridgeControllerSilabs::disable()

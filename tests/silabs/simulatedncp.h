@@ -58,6 +58,8 @@ public:
     quint8 ezspVersion = 13;
     quint8 stackType = Silabs::EzspStackTypeMesh;
     quint16 stackVersion = 0x7440;
+    // When set, all received bytes are passed here instead of the ASH layer (e.g. a bootloader)
+    std::function<void(const QByteArray &data)> rawReceiver;
     quint8 resetCode = Silabs::NcpResetCodeSoftware;
     bool respondToReset = true;
     // Number of upcoming host DATA frames the NCP will silently drop (no ACK)

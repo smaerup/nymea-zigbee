@@ -53,6 +53,22 @@ ZigbeeNetworkSilabs::ZigbeeNetworkSilabs(const QUuid &networkUuid, QObject *pare
     connect(m_controller, &ZigbeeBridgeControllerSilabs::apsDataConfirmReceived, this, &ZigbeeNetworkSilabs::onApsDataConfirmReceived);
     connect(m_controller, &ZigbeeBridgeControllerSilabs::apsDataIndicationReceived, this, &ZigbeeNetworkSilabs::onApsDataIndicationReceived);
 
+    connect(m_controller, &ZigbeeBridgeControllerSilabs::updateRunningChanged, this, [this](bool updateRunning){
+        if (updateRunning) {
+            qCDebug(dcZigbeeNetwork()) << "The controller is performing a firmware update.";
+            m_frameCounterTimer->stop();
+            finishPendingRequests(ZigbeeNetworkReply::ErrorNetworkOffline);
+            setPermitJoiningState(false);
+            setState(StateUpdating);
+        } else {
+            qCDebug(dcZigbeeNetwork()) << "The controller firmware update finished. Waiting for the controller.";
+            setState(StateOffline);
+        }
+    });
+    connect(m_controller, &ZigbeeBridgeControllerSilabs::firmwareUpdateProgressChanged, this, [](int percent){
+        qCDebug(dcZigbeeNetwork()) << "Firmware update progress" << percent << "%";
+    });
+
     // Persist the outgoing frame counter regularly
     m_frameCounterTimer = new QTimer(this);
     m_frameCounterTimer->setInterval(15 * 60 * 1000);
@@ -163,6 +179,13 @@ void ZigbeeNetworkSilabs::startNetwork()
 {
     loadNetwork();
 
+    m_controller->setSerialPortConfiguration(serialPortName(), serialBaudrate(), false);
+    if (m_controller->canUpdate() && !m_controller->initiallyFlashed()) {
+        qCDebug(dcZigbeeNetwork()) << "The controller firmware has not been flashed initially. Flashing" << m_controller->updateFirmwareVersion();
+        m_controller->startFactoryResetUpdate();
+        return;
+    }
+
     // The stock ZBC-M2 firmware runs over USB CDC, no flow control is required. EmberZNet NCP firmwares with
     // hardware flow control work without it as well, the host is fast enough to never overrun the NCP.
     if (!m_controller->enable(serialPortName(), serialBaudrate(), false)) {
@@ -242,7 +265,7 @@ void ZigbeeNetworkSilabs::onControllerAvailableChanged(bool available)
     if (!available) {
         m_frameCounterTimer->stop();
         finishPendingRequests(ZigbeeNetworkReply::ErrorNetworkOffline);
-        if (state() == StateStopping) {
+        if (state() == StateStopping || m_controller->updateRunning()) {
             // Disabled on purpose
             return;
         }
@@ -266,7 +289,7 @@ void ZigbeeNetworkSilabs::onControllerStateChanged(ZigbeeBridgeControllerSilabs:
     switch (controllerState) {
     case ZigbeeBridgeControllerSilabs::ControllerStateDown:
         m_frameCounterTimer->stop();
-        if (state() != StateUninitialized)
+        if (state() != StateUninitialized && !m_controller->updateRunning())
             setState(StateOffline);
         break;
     case ZigbeeBridgeControllerSilabs::ControllerStateInitialized: {
@@ -274,6 +297,12 @@ void ZigbeeNetworkSilabs::onControllerStateChanged(ZigbeeBridgeControllerSilabs:
         if (state() == StateRunning) {
             // The network went down while running, the NCP will try to bring it up again
             qCWarning(dcZigbeeNetwork()) << "The network on the controller went down. Restarting it.";
+        }
+
+        if (m_controller->canUpdate() && !m_controller->updateRunning() && m_controller->updateAvailable(m_controller->firmwareVersion())) {
+            qCDebug(dcZigbeeNetwork()) << "There is an update available for this zigbee controller:" << m_controller->firmwareVersion() << "-->" << m_controller->updateFirmwareVersion();
+            m_controller->startFirmwareUpdate();
+            return;
         }
 
         ZigbeeAddress controllerAddress = m_controller->networkConfiguration().ieeeAddress;

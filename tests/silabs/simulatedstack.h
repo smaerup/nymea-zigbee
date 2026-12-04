@@ -54,6 +54,9 @@ public:
     bool deliverySucceeds = true;
     quint8 apsSequence = 0;
     bool permitJoinOpen = false;
+    // major, minor, patch, special as reported with VERSION_INFO
+    QList<quint8> firmwareVersion = {7, 4, 4, 0};
+    int bootloaderLaunches = 0;
 
     // Inspection
     QList<quint8> configuredIds;
@@ -75,6 +78,9 @@ public:
     void deliverIncomingMessage(const Ezsp::IncomingMessage &message);
     void deviceLeft(quint64 eui64, quint16 nodeId);
     void networkGoesDown();
+
+signals:
+    void bootloaderLaunched();
 
 private:
     SimulatedNcp *m_ncp = nullptr;

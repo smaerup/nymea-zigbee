@@ -23,11 +23,14 @@ QMAKE_RPATHDIR += $$buildDir/libnymea-zigbee
 SOURCES += \
     simulatedncp.cpp \
     simulatedstack.cpp \
+    simulatedbootloader.cpp \
     testsilabscontroller.cpp \
     testsilabsnetwork.cpp \
+    testsilabsbootloader.cpp \
     testsilabs.cpp \
     main.cpp
 
 HEADERS += \
     simulatedncp.h \
-    simulatedstack.h
+    simulatedstack.h \
+    simulatedbootloader.h

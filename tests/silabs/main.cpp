@@ -29,6 +29,7 @@
 int runTestSilabs(int argc, char **argv);
 int runTestSilabsController(int argc, char **argv);
 int runTestSilabsNetwork(int argc, char **argv);
+int runTestSilabsBootloader(int argc, char **argv);
 
 int main(int argc, char *argv[])
 {
@@ -36,6 +37,7 @@ int main(int argc, char *argv[])
     int result = 0;
     result |= runTestSilabs(argc, argv);
     result |= runTestSilabsController(argc, argv);
+    result |= runTestSilabsBootloader(argc, argv);
     result |= runTestSilabsNetwork(argc, argv);
     return result;
 }

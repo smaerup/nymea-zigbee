@@ -48,7 +48,7 @@ SimulatedStack::SimulatedStack(SimulatedNcp *ncp, QObject *parent) :
         Ezsp::PayloadWriter writer(version());
         if (!parameters.isEmpty() && static_cast<quint8>(parameters.at(0)) == Silabs::EzspValueIdVersionInfo) {
             Ezsp::PayloadWriter value(version());
-            value.writeUInt16(123).writeUInt8(7).writeUInt8(4).writeUInt8(4).writeUInt8(0);
+            value.writeUInt16(123).writeUInt8(firmwareVersion.at(0)).writeUInt8(firmwareVersion.at(1)).writeUInt8(firmwareVersion.at(2)).writeUInt8(firmwareVersion.at(3));
             writer.writeBytes(status(Silabs::SlStatusOk, Silabs::EmberStatusSuccess));
             writer.writeLVBytes(value.payload());
         } else {
@@ -88,6 +88,12 @@ SimulatedStack::SimulatedStack(SimulatedNcp *ncp, QObject *parent) :
             writer.writeUInt16(1);
         }
         return writer.payload();
+    });
+
+    m_ncp->setCommandHandler(Silabs::EzspFrameIdLaunchStandaloneBootloader, [this](const QByteArray &){
+        bootloaderLaunches++;
+        emit bootloaderLaunched();
+        return QByteArray(1, 0x00); // EmberStatus on all versions
     });
 
     m_ncp->setCommandHandler(Silabs::EzspFrameIdNeighborCount, [this](const QByteArray &){
